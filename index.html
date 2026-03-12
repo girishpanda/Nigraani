@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Compliance Radar — NSE · BSE · NSDL</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0a0d14; font-family:'Segoe UI',Arial,sans-serif; color:#e2e8f0; }
+::-webkit-scrollbar { width:6px; height:6px; }
+::-webkit-scrollbar-track { background:#0d1117; }
+::-webkit-scrollbar-thumb { background:#1e2d4a; border-radius:3px; }
+input,select,textarea,button { font-family:inherit; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ─── THEME ───────────────────────────────────────────────────
+const T = {
+  bg:"#0a0d14",surface:"#0d1117",surface2:"#111827",
+  border:"#1a2840",border2:"#1e2d4a",
+  text:"#e2e8f0",textMid:"#94a3b8",textDim:"#4a6080",
+  blue:"#3b82f6",blueDim:"#1d4ed8",blueBg:"#0f1e35",
+  green:"#22c55e",greenBg:"#0f2d1e",
+  red:"#ef4444",redBg:"#3d0f0f",
+  orange:"#f97316",orangeBg:"#2d1a0a",
+  yellow:"#facc15",yellowBg:"#2d2a0a",
+  purple:"#a78bfa",purpleBg:"#1e1040",
+  teal:"#2dd4bf",
+};
+
+const EC = {NSE:T.blue, BSE:"#a855f7", NSDL:T.orange};
+const SC = {
+  "Not Started":{bg:T.surface2,text:T.textMid,dot:"#4b5563"},
+  "In Progress":{bg:T.blueBg,text:T.blue,dot:T.blue},
+  "Submitted":  {bg:T.greenBg,text:T.green,dot:T.green},
+  "Closed":     {bg:"#1a1f2e",text:"#475569",dot:"#334155"},
+  "Overdue":    {bg:T.redBg,text:T.red,dot:T.red},
+  "Returned":   {bg:T.orangeBg,text:T.orange,dot:T.orange},
+};
+const CC = {
+  High:  {bg:T.redBg,text:"#fca5a5",border:"#7f1d1d"},
+  Medium:{bg:T.yellowBg,text:T.yellow,border:"#78640a"},
+  Low:   {bg:T.blueBg,text:"#93c5fd",border:"#1e3a5f"},
+};
+
+const TODAY = new Date("2026-03-11");
+const ALL_USERS = ["Aamir","Karan","Rakshit","Shailesh","Ishaan","Rajat","Yogesh","Asit","Akshay","Rohit","Sahil","Omkar","Sreyansh","Girish","Rakesh","Nishant","Manav","Aniket Berde","Aashish Singh","Vishal Gala","Hitesh","Haresh","Smatish"];
+const TEAMS = ["Ops","KYC","IT Sec","Finance","Audit","Compliance","Surveillance","RMS","Product","Marketing"];
+const CRITICALITIES = ["High","Medium","Low"];
+const STATUSES = ["Not Started","In Progress","Submitted","Closed","Overdue"];
+const FREQS = ["Daily","Weekly","Monthly","Quarterly","HY","Annual","Event Based"];
+const EXCHANGES = ["NSE","BSE","NSDL"];
+
+const ESCALATION_MATRIX = {
+  Daily:    {l1:{offset:-45,unit:"mins",who:"Maker + Checker"},l23:{offset:-30,unit:"mins",who:"Primary Owner + Compliance Officer"},l4:{offset:-15,unit:"mins",who:"Director"},overdue:"Next day, same schedule",defaultCutoff:"21:00"},
+  Weekly:   {l1:{offset:-1,unit:"days",who:"Maker + Checker"},l23:{offset:-3,unit:"hours",who:"Primary Owner + Compliance Officer"},l4:{offset:-1,unit:"hours",who:"Director"},overdue:"Next day, same schedule",defaultCutoff:"21:00"},
+  Monthly:  {l1:{offset:-3,unit:"days",who:"Maker + Checker"},l23:{offset:-2,unit:"days",who:"Primary Owner + Compliance Officer"},l4:{offset:-1,unit:"days",time:"09:00",who:"Director"},overdue:"Next day, same schedule",defaultCutoff:"21:00"},
+  Quarterly:{l1:{offset:-5,unit:"days",time:"09:00",who:"Maker + Checker"},l23:{offset:-4,unit:"days",time:"09:00",who:"Primary Owner + Compliance Officer"},l4:{offset:-3,unit:"days",time:"09:00",who:"Director"},overdue:"Next day at 9AM",defaultCutoff:"21:00"},
+  HY:       {l1:{offset:-5,unit:"days",time:"09:00",who:"Maker + Checker"},l23:{offset:-4,unit:"days",time:"09:00",who:"Primary Owner + Compliance Officer"},l4:{offset:-3,unit:"days",time:"09:00",who:"Director"},overdue:"Next day at 9AM",defaultCutoff:"21:00"},
+  Annual:   {l1:{offset:-5,unit:"days",time:"09:00",who:"Maker + Checker"},l23:{offset:-4,unit:"days",time:"09:00",who:"Primary Owner + Compliance Officer"},l4:{offset:-3,unit:"days",time:"09:00",who:"Director"},overdue:"Next day at 9AM",defaultCutoff:"21:00"},
+  "Event Based":null,
+};
+
+const OBLIGATIONS_BASE = [
+  {id:"OBL-0001",exchange:"NSE",particulars:"Daily MTR File Uploading",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-11",cut_off:"12:00",criticality:"High",portal:"NSE - ENIT",reference:"NSE/COMP/66522",req:"Required",remarks:"1. Login to ENIT Portal\n2. Navigate: ENIT → Compliance → MTR → Submission\n3. Upload file named MTR_DDMMYYYY.TNN\n4. Submit before 12 PM",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0002",exchange:"NSE",particulars:"Bulk and Block Deal Execution & Reporting",freq:"Daily",owner:"Ops",maker:"Karan",checker:"Sreyansh",due_date:"2026-03-10",cut_off:"09:00",criticality:"High",portal:"ENIT",reference:"NSE/MSD/53400",req:"Required",remarks:"1. Disclose bulk/block trades to exchange\n2. Submit via ENIT within 45 mins\n3. Use prescribed format per Annexure A",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0003",exchange:"NSE",particulars:"Uploading of UCC details for traded client code",freq:"Daily",owner:"KYC",maker:"Rakshit",checker:"Sreyansh",due_date:"2026-03-09",cut_off:"",criticality:"High",portal:"ims.connect2nsccl",reference:"NSE/ISC/61817",req:"Required",remarks:"1. Download file from Tech Excel\n2. Upload to NSE ENIT UCC portal before trading day",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0004",exchange:"NSE",particulars:"Client Margin Reporting - F&O Segment",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-15",cut_off:"",criticality:"High",portal:"N-MASS",reference:"NCL/CMPT/45630",req:"Required",remarks:"1. Generate MG13 file\n2. Access ENIT Portal → Upload MRG file\n3. Submit within 5 days from trade date",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0005",exchange:"NSE",particulars:"CP Code Modification",freq:"Daily",owner:"KYC",maker:"Shailesh",checker:"Sreyansh",due_date:"2026-03-10",cut_off:"",criticality:"High",portal:"NCMS",reference:"NSE/COMP/54231",req:"Required",remarks:"1. Upload CP modification files in NCMS\n2. Modify CP codes on trade day within cut-off time",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0006",exchange:"NSE",particulars:"Client Margin Reporting - Cash",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-14",cut_off:"",criticality:"Medium",portal:"N-MASS",reference:"NCL/CMPT/45627",req:"Required",remarks:"1. Generate MG13 file\n2. Upload via ENIT Portal\n3. Submit within 5 days from trade date",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0007",exchange:"NSE",particulars:"Obligation Transfer File (OTR)",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-10",cut_off:"",criticality:"High",portal:"Not Required",reference:"NCL/CMPT/45630",req:"Required",remarks:"Applicable for TM having institutional clients and CP codes.",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0008",exchange:"NSE",particulars:"Coordinate for Pay in of Funds (CM)",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-11",cut_off:"",criticality:"High",portal:"Orbis",reference:"NSE/COMP/44512",req:"Required",remarks:"Confirm Pay-in of funds timing with CM via ORBIS",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0009",exchange:"NSE",particulars:"Coordinate for Pay out of Funds (F&O)",freq:"Daily",owner:"Ops",maker:"Aamir",checker:"Sreyansh",due_date:"2026-03-11",cut_off:"",criticality:"High",portal:"Orbis",reference:"NSE/COMP/44512",req:"Required",remarks:"Confirm Pay-out of funds timing with CM via ORBIS",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0010",exchange:"NSE",particulars:"Client Direct Payout File (CPD)",freq:"Daily",owner:"Ops",maker:"Karan",checker:"Rakesh",due_date:"2026-03-11",cut_off:"09:00",criticality:"High",portal:"Orbis",reference:"NSE/COMP/51234",req:"Required",remarks:"Upload CPD file on T+1 on or before 9:00 AM via Orbis",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0023",exchange:"NSE",particulars:"Cyber Security Incident Reporting",freq:"Quarterly",owner:"IT Sec",maker:"Rajat",checker:"Yogesh",due_date:"2026-04-15",cut_off:"",criticality:"Low",portal:"ENIT",reference:"NSE/COMP/61892",req:"Required",remarks:"Report any cyber security incidents via ENIT portal quarterly",stakeholders:["Girish","Haresh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0027",exchange:"NSE",particulars:"Half-Yearly Networth Certificate",freq:"HY",owner:"Finance",maker:"Asit",checker:"Girish",due_date:"2026-04-30",cut_off:"",criticality:"Low",portal:"NCL Portal",reference:"NSE/COMP/48921",req:"Required",remarks:"Submit networth certificate via NCL Portal every half year",stakeholders:["Haresh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0028",exchange:"NSE",particulars:"Internal Audit Report",freq:"HY",owner:"Audit",maker:"Akshay",checker:"Girish",due_date:"2026-05-30",cut_off:"",criticality:"Medium",portal:"ENIT",reference:"NSE/COMP/52341",req:"Required",remarks:"Submit internal audit report via ENIT every half year",stakeholders:["Haresh","Hitesh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0040",exchange:"NSE",particulars:"Publishing Investor Charter on Website",freq:"Event Based",owner:"Marketing",maker:"Aniket Berde",checker:"Aashish Singh",due_date:null,cut_off:"",criticality:"Low",portal:"Member Website",reference:"NSE/COMP/55123",req:"Required",remarks:"Publish investor charter on firm website on event trigger",stakeholders:[],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0139",exchange:"BSE",particulars:"Details of Margin Trading Facility",freq:"Daily",owner:"Ops",maker:"Karan",checker:"Sreyansh",due_date:"2026-03-10",cut_off:"",criticality:"High",portal:"BEFS",reference:"BSE Notice 20220523-19",req:"Required",remarks:"Submit MTF details daily via BEFS portal",stakeholders:["Girish"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0155",exchange:"BSE",particulars:"Surveillance Obligations - Quarterly",freq:"Quarterly",owner:"Surveillance",maker:"Akshay",checker:"Girish",due_date:"2026-04-15",cut_off:"",criticality:"Low",portal:"BEFS",reference:"BSE Notice 20231012-44",req:"Required",remarks:"Submit quarterly surveillance obligations via BEFS",stakeholders:["Haresh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0213",exchange:"NSDL",particulars:"Investor Grievance Report",freq:"Monthly",owner:"KYC",maker:"Aniket Berde",checker:"Aashish Singh",due_date:"2026-03-31",cut_off:"",criticality:"High",portal:"e-PASS",reference:"NSDL/POLICY/2023/0054",req:"Required",remarks:"Submit investor grievance report monthly via e-PASS",stakeholders:["Girish","Haresh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0229",exchange:"NSDL",particulars:"Submission of Concurrent Audit Report",freq:"Monthly",owner:"Compliance",maker:"Akshay",checker:"Girish",due_date:"2026-03-31",cut_off:"",criticality:"High",portal:"e-PASS",reference:"NSDL/POLICY/2023/0061",req:"Required",remarks:"Submit concurrent audit report monthly via e-PASS",stakeholders:["Haresh","Hitesh"],approval_status:"Approved",auto_filled:false},
+  {id:"OBL-0300",exchange:"NSE",particulars:"Algorithmic Trading — System Audit Report",freq:"Annual",owner:"",maker:"",checker:"",due_date:"2026-06-30",cut_off:"",criticality:"High",portal:"ENIT",reference:"NSE/COMP/63421",req:"Required",remarks:"",stakeholders:[],approval_status:"Pending Review",auto_filled:true,auto_note:"Pulled from NSE compliance calendar. Owner, Maker, Checker need to be assigned."},
+  {id:"OBL-0301",exchange:"BSE",particulars:"Member Registration Details — Annual Update",freq:"Annual",owner:"",maker:"",checker:"",due_date:"2026-03-31",cut_off:"",criticality:"Medium",portal:"BEFS",reference:"BSE Notice 20241129-25",req:"Required",remarks:"",stakeholders:[],approval_status:"Pending Review",auto_filled:true,auto_note:"Pulled from BSE compliance calendar. Due date inferred — please verify."},
+  {id:"OBL-0302",exchange:"NSDL",particulars:"KYC Records Reconciliation Report",freq:"Monthly",owner:"",maker:"",checker:"",due_date:"2026-03-31",cut_off:"",criticality:"High",portal:"e-PASS",reference:"NSDL/POLICY/2024/0102",req:"Required",remarks:"",stakeholders:[],approval_status:"Pending Review",auto_filled:true,auto_note:"Pulled from NSDL compliance page. Due date needs to be set."},
+];
+
+function daysDiff(ds){if(!ds)return null;return Math.round((new Date(ds)-TODAY)/86400000);}
+
+function Chip({children,bg,color,border}){
+  return <span style={{background:bg,color,border:`1px solid ${border||bg}`,borderRadius:5,padding:"2px 8px",fontSize:11,fontWeight:600,whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:4}}>{children}</span>;
+}
+function ExChip({ex}){return <Chip bg={EC[ex]+"22"} color={EC[ex]} border={EC[ex]+"55"}>{ex}</Chip>;}
+function StChip({st}){const s=SC[st]||SC["Not Started"];return <Chip bg={s.bg} color={s.text}><span style={{width:5,height:5,borderRadius:"50%",background:s.dot,display:"inline-block"}}></span>{st}</Chip>;}
+function CrChip({cr}){const c=CC[cr]||CC.Low;return <Chip bg={c.bg} color={c.text} border={c.border}>{cr}</Chip>;}
+
+function Inp({value,onChange,placeholder,type="text",style={}}){
+  return <input type={type} value={value} onChange={onChange} placeholder={placeholder}
+    style={{background:T.surface2,border:`1px solid ${T.border2}`,borderRadius:7,padding:"8px 12px",color:T.text,fontSize:13,outline:"none",width:"100%",boxSizing:"border-box",...style}}/>;
+}
+function Sel({value,onChange,children,style={}}){
+  return <select value={value} onChange={onChange}
+    style={{background:T.surface2,border:`1px solid ${T.border2}`,borderRadius:7,padding:"8px 12px",color:T.text,fontSize:13,outline:"none",width:"100%",boxSizing:"border-box",...style}}>
+    {children}
+  </select>;
+}
+function Btn({children,onClick,variant="primary",disabled=false,sm=false}){
+  const V={primary:{bg:T.blueDim,color:"#fff"},secondary:{bg:T.surface2,color:T.textMid,border:`1px solid ${T.border2}`},danger:{bg:"#7f1d1d",color:T.red},success:{bg:"#14532d",color:T.green},warning:{bg:"#7c2d12",color:T.orange},ghost:{bg:"transparent",color:T.textDim,border:`1px solid ${T.border}`}};
+  const v=V[variant];
+  return <button onClick={onClick} disabled={disabled} style={{background:v.bg,color:v.color,border:v.border||"none",borderRadius:7,padding:sm?"5px 12px":"8px 18px",fontSize:sm?11:13,fontWeight:600,cursor:disabled?"not-allowed":"pointer",opacity:disabled?0.4:1}}>{children}</button>;
+}
+function Card({children,style={}}){return <div style={{background:T.surface,border:`1px solid ${T.border}`,borderRadius:10,padding:16,...style}}>{children}</div>;}
+function SLabel({children}){return <div style={{fontSize:10,fontWeight:700,color:T.textDim,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:10}}>{children}</div>;}
+function FL({label,children}){return <div style={{marginBottom:14}}><div style={{fontSize:12,color:T.textMid,marginBottom:5,fontWeight:500}}>{label}</div>{children}</div>;}
+function KPI({label,value,color,icon,sub}){
+  return <div style={{background:T.surface,border:`1px solid ${T.border}`,borderRadius:10,padding:"14px 18px",minWidth:110,flex:1}}>
+    <div style={{fontSize:11,color:T.textDim,marginBottom:4}}>{icon} {label}</div>
+    <div style={{fontSize:26,fontWeight:800,color:color||T.text}}>{value}</div>
+    {sub&&<div style={{fontSize:10,color:T.textDim,marginTop:3}}>{sub}</div>}
+  </div>;
+}
+function Toast({toast}){
+  if(!toast)return null;
+  const c={success:{bg:T.greenBg,border:"#14532d",color:T.green},error:{bg:T.redBg,border:"#7f1d1d",color:T.red},info:{bg:T.blueBg,border:"#1e3a5f",color:T.blue}};
+  const v=c[toast.type]||c.info;
+  return <div style={{position:"fixed",top:20,right:20,zIndex:9999,background:v.bg,border:`1px solid ${v.border}`,borderRadius:10,padding:"12px 20px",color:v.color,fontWeight:700,fontSize:13,boxShadow:"0 8px 32px rgba(0,0,0,0.4)",maxWidth:400}}>
+    {toast.type==="success"?"✓ ":toast.type==="error"?"✕ ":"ℹ "}{toast.msg}
+  </div>;
+}
+
+function ApprovalModal({obl,onApprove,onReject,onClose}){
+  const [form,setForm]=useState({owner:obl.owner||"",maker:obl.maker||"",checker:obl.checker||"",due_date:obl.due_date||"",cut_off:obl.cut_off||"",criticality:obl.criticality||"Medium",portal:obl.portal||"",reference:obl.reference||"",req:obl.req||"Required",stakeholders:obl.stakeholders||[],remarks:obl.remarks||""});
+  const f=(k,v)=>setForm(p=>({...p,[k]:v}));
+  const canApprove=form.owner&&form.maker&&form.checker;
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.8)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div style={{background:T.surface,border:`1px solid ${T.border2}`,borderRadius:14,width:"min(820px,100%)",maxHeight:"92vh",overflowY:"auto",boxShadow:"0 24px 80px rgba(0,0,0,0.6)"}}>
+        <div style={{padding:"18px 24px",borderBottom:`1px solid ${T.border}`,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div>
+            <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:6,flexWrap:"wrap"}}>
+              <ExChip ex={obl.exchange}/>
+              <Chip bg="#2d2500" color="#fbbf24" border="#78640a">⚠ Pending Review</Chip>
+              {obl.auto_filled&&<Chip bg={T.blueBg} color={T.blue} border={T.border2}>🤖 Auto-filled</Chip>}
+            </div>
+            <div style={{fontWeight:700,fontSize:16,color:T.text}}>{obl.particulars}</div>
+            <div style={{fontSize:12,color:T.textDim,marginTop:3}}>{obl.id} · {obl.freq}</div>
+          </div>
+          <button onClick={onClose} style={{background:"none",border:"none",color:T.textDim,fontSize:20,cursor:"pointer"}}>✕</button>
+        </div>
+        {obl.auto_note&&<div style={{margin:"14px 24px 0",background:"#2d2500",border:"1px solid #78640a",borderRadius:8,padding:"10px 14px",fontSize:12,color:"#fbbf24"}}><strong>Claude note:</strong> {obl.auto_note}</div>}
+        <div style={{padding:"18px 24px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+          <div>
+            <SLabel>Obligation Details</SLabel>
+            <FL label="Required / Not Required"><Sel value={form.req} onChange={e=>f("req",e.target.value)}><option>Required</option><option>Not Required</option></Sel></FL>
+            <FL label="Criticality"><Sel value={form.criticality} onChange={e=>f("criticality",e.target.value)}>{CRITICALITIES.map(c=><option key={c}>{c}</option>)}</Sel></FL>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <FL label="Due Date"><Inp type="date" value={form.due_date} onChange={e=>f("due_date",e.target.value)}/></FL>
+              <FL label="Cut-off Time"><Inp type="time" value={form.cut_off} onChange={e=>f("cut_off",e.target.value)}/></FL>
+            </div>
+            <FL label="Portal"><Inp value={form.portal} onChange={e=>f("portal",e.target.value)}/></FL>
+            <FL label="Reference"><Inp value={form.reference} onChange={e=>f("reference",e.target.value)}/></FL>
+            <FL label="Steps / Remarks">
+              <textarea value={form.remarks} onChange={e=>f("remarks",e.target.value)} rows={4} placeholder="Step-by-step instructions..."
+                style={{background:T.surface2,border:`1px solid ${T.border2}`,borderRadius:7,padding:"8px 12px",color:T.text,fontSize:13,outline:"none",width:"100%",resize:"vertical"}}/>
+            </FL>
+          </div>
+          <div>
+            <SLabel>Assign Responsibility *</SLabel>
+            <FL label="Primary Owner Team *"><Sel value={form.owner} onChange={e=>f("owner",e.target.value)}><option value="">— Select Team —</option>{TEAMS.map(t=><option key={t}>{t}</option>)}</Sel></FL>
+            <FL label="Maker *"><Sel value={form.maker} onChange={e=>f("maker",e.target.value)}><option value="">— Select Maker —</option>{ALL_USERS.map(u=><option key={u}>{u}</option>)}</Sel></FL>
+            <FL label="Checker *"><Sel value={form.checker} onChange={e=>f("checker",e.target.value)}><option value="">— Select Checker —</option>{ALL_USERS.filter(u=>u!==form.maker).map(u=><option key={u}>{u}</option>)}</Sel></FL>
+            <FL label="Stakeholder Alerts">
+              <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                {ALL_USERS.map(u=>{const sel=form.stakeholders.includes(u);return <button key={u} onClick={()=>f("stakeholders",sel?form.stakeholders.filter(x=>x!==u):[...form.stakeholders,u])} style={{background:sel?T.blueBg:T.surface2,color:sel?T.blue:T.textDim,border:`1px solid ${sel?T.blue:T.border}`,borderRadius:5,padding:"3px 8px",fontSize:11,cursor:"pointer"}}>{u}</button>;})}
+              </div>
+            </FL>
+          </div>
+        </div>
+        {!canApprove&&<div style={{margin:"0 24px",background:"#2d2500",border:"1px solid #78640a",borderRadius:7,padding:"8px 14px",fontSize:12,color:"#fbbf24"}}>⚠ Owner, Maker and Checker must be assigned before approving.</div>}
+        <div style={{padding:"16px 24px",display:"flex",gap:10,justifyContent:"flex-end",borderTop:`1px solid ${T.border}`,marginTop:16}}>
+          <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
+          <Btn variant="danger" onClick={()=>onReject(obl.id)}>✕ Reject</Btn>
+          <Btn variant="success" onClick={()=>onApprove(obl.id,form)} disabled={!canApprove}>✓ Approve & Activate</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MakerModal({obl,cycle,onSave,onClose}){
+  const [form,setForm]=useState({status:cycle?.status||"Not Started",completion_date:cycle?.completion_date||"",evidence_link:cycle?.evidence_link||"",evidence_type:cycle?.evidence_type||"",remarks:cycle?.remarks||""});
+  const f=(k,v)=>setForm(p=>({...p,[k]:v}));
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.8)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div style={{background:T.surface,border:`1px solid ${T.border2}`,borderRadius:14,width:"min(580px,100%)",maxHeight:"92vh",overflowY:"auto"}}>
+        <div style={{padding:"16px 22px",borderBottom:`1px solid ${T.border}`,display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div>
+            <div style={{display:"flex",gap:8,marginBottom:5,flexWrap:"wrap"}}><ExChip ex={obl.exchange}/><CrChip cr={obl.criticality}/></div>
+            <div style={{fontWeight:700,fontSize:15,color:T.text}}>{obl.particulars}</div>
+            <div style={{fontSize:12,color:T.textDim,marginTop:2}}>Due: {obl.due_date||"TBD"} · Cut-off: {obl.cut_off||"21:00"} · {obl.portal}</div>
+          </div>
+          <button onClick={onClose} style={{background:"none",border:"none",color:T.textDim,fontSize:20,cursor:"pointer"}}>✕</button>
+        </div>
+        {obl.remarks&&<div style={{margin:"12px 20px 0",background:T.bg,border:`1px solid ${T.border}`,borderRadius:8,padding:"10px 14px"}}>
+          <SLabel>Steps to Complete</SLabel>
+          <div style={{fontSize:12,color:T.textMid,whiteSpace:"pre-line",lineHeight:1.7}}>{obl.remarks}</div>
+        </div>}
+        <div style={{padding:"16px 20px"}}>
+          <FL label="Status"><Sel value={form.status} onChange={e=>f("status",e.target.value)}>{STATUSES.map(s=><option key={s}>{s}</option>)}</Sel></FL>
+          {["Submitted","Closed"].includes(form.status)&&<FL label="Completion Date"><Inp type="date" value={form.completion_date} onChange={e=>f("completion_date",e.target.value)}/></FL>}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+            <FL label="Evidence Type"><Sel value={form.evidence_type} onChange={e=>f("evidence_type",e.target.value)}><option value="">— Select —</option>{["Drive Link","Portal Ack","Email Thread","Ticket","Screenshot","Report"].map(t=><option key={t}>{t}</option>)}</Sel></FL>
+            <FL label="Evidence Link"><Inp value={form.evidence_link} onChange={e=>f("evidence_link",e.target.value)} placeholder="Drive URL / Ack No."/></FL>
+          </div>
+          <FL label="Remarks">
+            <textarea value={form.remarks} onChange={e=>f("remarks",e.target.value)} rows={3} placeholder="Notes on completion..."
+              style={{background:T.surface2,border:`1px solid ${T.border2}`,borderRadius:7,padding:"8px 12px",color:T.text,fontSize:13,outline:"none",width:"100%",resize:"vertical"}}/>
+          </FL>
+          <div style={{display:"flex",gap:10,justifyContent:"flex-end",paddingTop:12,borderTop:`1px solid ${T.border}`}}>
+            <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
+            <Btn variant="success" onClick={()=>onSave(obl.id,form)}>{form.status==="Submitted"?"Submit for Review ↗":"Save Update ✓"}</Btn>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CheckerModal({obl,cycle,onApprove,onReturn,onClose}){
+  const [comment,setComment]=useState("");
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.8)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div style={{background:T.surface,border:`1px solid ${T.border2}`,borderRadius:14,width:"min(540px,100%)",maxHeight:"92vh",overflowY:"auto"}}>
+        <div style={{padding:"16px 22px",borderBottom:`1px solid ${T.border}`,display:"flex",justifyContent:"space-between"}}>
+          <div>
+            <div style={{display:"flex",gap:8,marginBottom:5}}><ExChip ex={obl.exchange}/><StChip st={cycle?.status||"Submitted"}/></div>
+            <div style={{fontWeight:700,fontSize:15,color:T.text}}>{obl.particulars}</div>
+            <div style={{fontSize:12,color:T.textDim}}>Submitted by: {obl.maker}</div>
+          </div>
+          <button onClick={onClose} style={{background:"none",border:"none",color:T.textDim,fontSize:20,cursor:"pointer"}}>✕</button>
+        </div>
+        <div style={{padding:"16px 20px"}}>
+          <SLabel>Maker's Submission</SLabel>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:14}}>
+            {[["Status",cycle?.status||"—"],["Completion Date",cycle?.completion_date||"—"],["Evidence Type",cycle?.evidence_type||"—"],["Evidence",cycle?.evidence_link||"—"]].map(([k,v])=>(
+              <div key={k} style={{background:T.bg,borderRadius:7,padding:"10px 12px",border:`1px solid ${T.border}`}}>
+                <div style={{fontSize:10,color:T.textDim,marginBottom:3,textTransform:"uppercase"}}>{k}</div>
+                <div style={{fontSize:13,fontWeight:600,color:T.text,wordBreak:"break-all"}}>{v}</div>
+              </div>
+            ))}
+          </div>
+          <FL label="Checker Comment">
+            <textarea value={comment} onChange={e=>setComment(e.target.value)} rows={3} placeholder="Add note or reason for return..."
+              style={{background:T.surface2,border:`1px solid ${T.border2}`,borderRadius:7,padding:"8px 12px",color:T.text,fontSize:13,outline:"none",width:"100%",resize:"vertical"}}/>
+          </FL>
+          <div style={{display:"flex",gap:10,justifyContent:"flex-end",paddingTop:12,borderTop:`1px solid ${T.border}`}}>
+            <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
+            <Btn variant="warning" onClick={()=>onReturn(obl.id,comment)}>↩ Return to Maker</Btn>
+            <Btn variant="success" onClick={()=>onApprove(obl.id,comment)}>✓ Approve & Close</Btn>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EscalationView(){
+  const lc={l1:T.blue,l23:T.orange,l4:T.red};
+  return(
+    <div>
+      <div style={{marginBottom:20}}>
+        <div style={{fontSize:14,fontWeight:700,color:T.text,marginBottom:4}}>Escalation Alert Matrix</div>
+        <div style={{fontSize:12,color:T.textDim}}>Alert schedules driven by Due Date and Cut-off Time. Default cut-off: 21:00.</div>
+      </div>
+      {FREQS.map(freq=>{
+        const m=ESCALATION_MATRIX[freq];
+        if(!m)return <Card key={freq} style={{marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span style={{fontWeight:700,color:T.text}}>{freq}</span><Chip bg={T.surface2} color={T.textDim} border={T.border}>❌ No alerts — Event Based</Chip></div></Card>;
+        return(
+          <Card key={freq} style={{marginBottom:10}}>
+            <div style={{fontWeight:700,color:T.text,fontSize:13,marginBottom:12}}>{freq}</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
+              {[{k:"l1",label:"L1",d:m.l1},{k:"l23",label:"L2+L3",d:m.l23},{k:"l4",label:"L4",d:m.l4}].map(({k,label,d})=>(
+                <div key={k} style={{background:T.bg,borderRadius:8,padding:"10px 12px",border:`1px solid ${T.border}`}}>
+                  <div style={{fontSize:10,fontWeight:700,color:lc[k],textTransform:"uppercase",marginBottom:5}}>{label}</div>
+                  <div style={{fontSize:12,color:T.textMid,marginBottom:4}}>{d.who}</div>
+                  <div style={{fontSize:11,color:T.textDim}}>{Math.abs(d.offset)} {d.unit} before cut-off{d.time&&` · at ${d.time}`}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{marginTop:8,display:"flex",gap:8,alignItems:"center"}}>
+              <Chip bg={T.redBg} color={T.red} border="#7f1d1d">Overdue</Chip>
+              <span style={{fontSize:11,color:T.textDim}}>{m.overdue} · repeats until closed</span>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+function SheetsView(){
+  return(
+    <div>
+      <Card style={{marginBottom:14}}>
+        <SLabel>Google Sheet Structure (1 File, 4 Tabs)</SLabel>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
+          {[{name:"Master",color:T.blue},{name:"NSE",color:T.blue},{name:"BSE",color:"#a855f7"},{name:"DP (NSDL)",color:T.orange}].map(t=>(
+            <div key={t.name} style={{background:T.bg,borderRadius:8,padding:"12px 14px",border:`1px solid ${T.border}`,textAlign:"center"}}>
+              <div style={{fontWeight:700,color:t.color,fontSize:13}}>{t.name}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card style={{marginBottom:14}}>
+        <SLabel>Sync Rules</SLabel>
+        {[["Website → Sheet","New obligation approved by admin","Immediate"],["Sheet → Website","Admin fills Maker/Checker in Sheet","Immediate"],["Website → Sheet","Maker/Checker status updates","Immediate"]].map(([dir,ev,sp],i)=>(
+          <div key={i} style={{display:"flex",alignItems:"center",gap:12,background:T.bg,borderRadius:7,padding:"10px 14px",border:`1px solid ${T.border}`,marginBottom:6}}>
+            <Chip bg={T.greenBg} color={T.green} border="#14532d">⚡ {sp}</Chip>
+            <div style={{flex:1,fontSize:12}}><span style={{color:T.blue,fontWeight:600}}>{dir}</span><span style={{color:T.textMid}}> — {ev}</span></div>
+          </div>
+        ))}
+      </Card>
+      <Card>
+        <SLabel>Developer Integration Checklist</SLabel>
+        {["Set up Google Sheets API with OAuth2","Install Apps Script triggers (onChange, onEdit)","Connect backend to Sheets via webhook","Configure Slack webhook","Set up email (SendGrid/SMTP)","Set up cron jobs for recurring cycles"].map((s,i)=>(
+          <div key={i} style={{display:"flex",gap:8,marginBottom:6,fontSize:12,color:T.textMid}}><span style={{color:T.blue,fontWeight:700}}>{i+1}.</span>{s}</div>
+        ))}
+      </Card>
+    </div>
+  );
+}
+
+function NotifView(){
+  const notifs=[
+    {id:1,type:"overdue",msg:"OBL-0002 — Bulk and Block Deal is overdue by 1 day",who:"Aamir, Sreyansh, Ops, Girish",time:"Today 09:00 AM",level:"L3",read:false},
+    {id:2,type:"due",msg:"OBL-0001 — Daily MTR File Uploading due today at 12:00 PM",who:"Aamir, Sreyansh",time:"Today 11:15 AM",level:"L1",read:false},
+    {id:3,type:"submitted",msg:"OBL-0004 — Client Margin Reporting submitted by Aamir",who:"Sreyansh (Checker)",time:"Today 10:30 AM",level:"system",read:true},
+    {id:4,type:"approved",msg:"OBL-0300 — Algo Trading Audit approved by Admin",who:"Rajat (Maker), Yogesh (Checker)",time:"Yesterday 03:15 PM",level:"system",read:true},
+    {id:5,type:"overdue",msg:"OBL-0003 — UCC details upload overdue by 2 days",who:"Rakshit, Sreyansh, KYC, Girish",time:"Today 09:00 AM",level:"L4",read:false},
+  ];
+  const tc={overdue:{bg:T.redBg,color:T.red,border:"#7f1d1d",icon:"🔴"},due:{bg:T.yellowBg,color:T.yellow,border:"#78640a",icon:"⏰"},submitted:{bg:T.greenBg,color:T.green,border:"#14532d",icon:"✓"},approved:{bg:T.blueBg,color:T.blue,border:T.border2,icon:"✅"}};
+  const lc={L1:T.blue,L3:T.orange,L4:T.red,system:T.textDim};
+  return(
+    <div>
+      <div style={{marginBottom:16,display:"flex",gap:8}}>
+        <Chip bg={T.redBg} color={T.red} border="#7f1d1d">📧 Email</Chip>
+        <Chip bg={T.purpleBg} color={T.purple} border="#4c1d95">💬 Slack</Chip>
+        <Chip bg={T.blueBg} color={T.blue} border={T.border2}>🔔 In-app</Chip>
+      </div>
+      {notifs.map(n=>{const t=tc[n.type]||tc.due;return(
+        <div key={n.id} style={{background:n.read?T.surface:t.bg,border:`1px solid ${n.read?T.border:t.border}`,borderRadius:10,padding:"12px 16px",marginBottom:8,opacity:n.read?0.6:1}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
+            <div style={{flex:1}}>
+              <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:5,flexWrap:"wrap"}}>
+                <span>{t.icon}</span>
+                {n.level!=="system"&&<Chip bg={T.surface} color={lc[n.level]||T.blue} border={T.border}>{n.level}</Chip>}
+                {!n.read&&<Chip bg={T.blueBg} color={T.blue} border={T.border2}>New</Chip>}
+              </div>
+              <div style={{fontSize:13,fontWeight:600,color:n.read?T.textMid:T.text,marginBottom:4}}>{n.msg}</div>
+              <div style={{fontSize:11,color:T.textDim}}>To: {n.who}</div>
+            </div>
+            <div style={{fontSize:11,color:T.textDim,flexShrink:0}}>{n.time}</div>
+          </div>
+        </div>
+      );})}
+    </div>
+  );
+}
+
+function SuperAdminView({obligations,cycles,onApprove,onReject}){
+  const [selected,setSelected]=useState(null);
+  const [tab,setTab]=useState("pending");
+  const [search,setSearch]=useState("");
+  const [filterEx,setFilterEx]=useState("All");
+  const pending=obligations.filter(o=>o.approval_status==="Pending Review");
+  const approved=obligations.filter(o=>o.approval_status==="Approved");
+  const rejected=obligations.filter(o=>o.approval_status==="Rejected");
+  const filtered=approved.filter(o=>(filterEx==="All"||o.exchange===filterEx)&&(!search||o.particulars.toLowerCase().includes(search.toLowerCase())));
+  const overdueCount=Object.values(cycles).filter(c=>c.status==="Overdue").length;
+  const closedCount=Object.values(cycles).filter(c=>["Closed","Submitted"].includes(c.status)).length;
+  return(
+    <div>
+      {selected&&<ApprovalModal obl={selected} onApprove={(id,form)=>{onApprove(id,form);setSelected(null);}} onReject={(id)=>{onReject(id);setSelected(null);}} onClose={()=>setSelected(null)}/>}
+      <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
+        <KPI label="Total" value={obligations.length} color={T.text} icon="📋"/>
+        <KPI label="Pending Review" value={pending.length} color={T.yellow} icon="⚠" sub="Needs approval"/>
+        <KPI label="Active" value={approved.length} color={T.blue} icon="✓"/>
+        <KPI label="Overdue" value={overdueCount} color={T.red} icon="🔴"/>
+        <KPI label="Closed" value={closedCount} color={T.green} icon="✅"/>
+      </div>
+      <div style={{display:"flex",gap:2,marginBottom:16,background:T.surface,borderRadius:8,padding:3,width:"fit-content",border:`1px solid ${T.border}`}}>
+        {[{id:"pending",label:`Pending (${pending.length})`},{id:"active",label:`Active (${approved.length})`},{id:"rejected",label:`Rejected (${rejected.length})`}].map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"6px 16px",borderRadius:6,border:"none",background:tab===t.id?T.blueDim:"transparent",color:tab===t.id?"#fff":T.textDim,fontWeight:tab===t.id?700:400,cursor:"pointer",fontSize:12}}>{t.label}</button>
+        ))}
+      </div>
+      {tab==="pending"&&(pending.length===0
+        ?<Card style={{textAlign:"center",padding:40}}><div style={{fontSize:32,marginBottom:10}}>✅</div><div style={{color:T.green,fontWeight:600}}>All obligations reviewed</div></Card>
+        :<div>{pending.map(o=>(
+          <Card key={o.id} style={{border:"1px solid #78640a",background:"#1a1500",marginBottom:10}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",gap:8,marginBottom:6,flexWrap:"wrap"}}><ExChip ex={o.exchange}/><Chip bg="#2d2500" color="#fbbf24" border="#78640a">⚠ Pending</Chip><CrChip cr={o.criticality}/></div>
+                <div style={{fontWeight:700,fontSize:14,color:T.text,marginBottom:4}}>{o.particulars}</div>
+                <div style={{fontSize:12,color:T.textDim,marginBottom:6}}>{o.id} · {o.freq}</div>
+                {o.auto_note&&<div style={{background:"#2d2500",border:"1px solid #78640a",borderRadius:6,padding:"7px 12px",fontSize:12,color:"#fbbf24"}}>{o.auto_note}</div>}
+              </div>
+              <div style={{display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
+                <Btn variant="ghost" onClick={()=>onReject(o.id)} sm>✕ Reject</Btn>
+                <Btn variant="primary" onClick={()=>setSelected(o)} sm>Review →</Btn>
+              </div>
+            </div>
+          </Card>
+        ))}</div>
+      )}
+      {tab==="active"&&<div>
+        <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+          <Inp value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search..." style={{maxWidth:240}}/>
+          <Sel value={filterEx} onChange={e=>setFilterEx(e.target.value)} style={{width:120}}><option>All</option>{EXCHANGES.map(e=><option key={e}>{e}</option>)}</Sel>
+        </div>
+        {filtered.map(o=>{const c=cycles[o.id];const diff=daysDiff(o.due_date);return(
+          <Card key={o.id} style={{padding:"12px 16px",marginBottom:8}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:"flex",gap:6,marginBottom:4,flexWrap:"wrap"}}><ExChip ex={o.exchange}/><CrChip cr={o.criticality}/><StChip st={c?.status||"Not Started"}/></div>
+                <div style={{fontWeight:600,fontSize:13,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.particulars}</div>
+                <div style={{fontSize:11,color:T.textDim,marginTop:2}}>{o.owner} · {o.maker} → {o.checker} · {o.freq}</div>
+              </div>
+              {o.due_date&&<div style={{fontSize:12,color:diff<0?T.red:diff<=7?T.orange:T.textDim,fontWeight:diff<=7?700:400,flexShrink:0}}>{diff<0?`${Math.abs(diff)}d OD`:diff===0?"Today":`+${diff}d`}</div>}
+            </div>
+          </Card>
+        );})}
+      </div>}
+      {tab==="rejected"&&(rejected.length===0
+        ?<Card style={{textAlign:"center",padding:30,color:T.textDim}}>No rejected obligations</Card>
+        :rejected.map(o=><Card key={o.id} style={{marginBottom:8,border:"1px solid #7f1d1d"}}><div style={{display:"flex",gap:8,alignItems:"center"}}><ExChip ex={o.exchange}/><Chip bg={T.redBg} color={T.red} border="#7f1d1d">✕ Rejected</Chip><span style={{fontWeight:600,fontSize:13,color:T.text}}>{o.particulars}</span></div></Card>)
+      )}
+    </div>
+  );
+}
+
+function CompMgrView({obligations,cycles}){
+  const approved=obligations.filter(o=>o.approval_status==="Approved"&&o.req!=="Not Required");
+  const byTeam={};approved.forEach(o=>{if(!byTeam[o.owner])byTeam[o.owner]=[];byTeam[o.owner].push(o);});
+  const overdue=approved.filter(o=>o.due_date&&daysDiff(o.due_date)<0&&!["Closed","Submitted"].includes(cycles[o.id]?.status));
+  const due7=approved.filter(o=>{const d=daysDiff(o.due_date);return d!==null&&d>=0&&d<=7&&!["Closed","Submitted"].includes(cycles[o.id]?.status);});
+  const closed=approved.filter(o=>["Closed","Submitted"].includes(cycles[o.id]?.status));
+  return(
+    <div>
+      <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
+        <KPI label="Active" value={approved.length} color={T.blue} icon="📋"/>
+        <KPI label="Overdue" value={overdue.length} color={T.red} icon="🔴"/>
+        <KPI label="Due ≤7 Days" value={due7.length} color={T.orange} icon="⏰"/>
+        <KPI label="Closed" value={closed.length} color={T.green} icon="✅"/>
+      </div>
+      {overdue.length>0&&<Card style={{marginBottom:16,border:"1px solid #7f1d1d"}}>
+        <SLabel>🔴 Overdue — Immediate Action Required</SLabel>
+        {overdue.map(o=><div key={o.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:T.bg,borderRadius:7,padding:"10px 12px",border:`1px solid ${T.border}`,marginBottom:6}}>
+          <div><div style={{display:"flex",gap:6,marginBottom:3}}><ExChip ex={o.exchange}/><CrChip cr={o.criticality}/></div><div style={{fontWeight:600,fontSize:13,color:T.text}}>{o.particulars}</div><div style={{fontSize:11,color:T.textDim}}>Maker: {o.maker}</div></div>
+          <div style={{color:T.red,fontSize:12,fontWeight:700}}>{Math.abs(daysDiff(o.due_date))}d OD</div>
+        </div>)}
+      </Card>}
+      <Card>
+        <SLabel>Workload by Team</SLabel>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:10}}>
+          {Object.entries(byTeam).map(([team,items])=>{
+            const od=items.filter(o=>daysDiff(o.due_date)<0&&!["Closed","Submitted"].includes(cycles[o.id]?.status)).length;
+            const cl=items.filter(o=>["Closed","Submitted"].includes(cycles[o.id]?.status)).length;
+            return <div key={team} style={{background:T.bg,borderRadius:8,padding:"12px 14px",border:`1px solid ${T.border}`}}>
+              <div style={{fontWeight:700,fontSize:12,color:T.text,marginBottom:8}}>{team}</div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:6}}>
+                <span style={{color:T.textDim}}>Total: <span style={{color:T.text,fontWeight:600}}>{items.length}</span></span>
+                <span style={{color:T.green}}>✓{cl}</span>
+                {od>0&&<span style={{color:T.red}}>⚠{od}</span>}
+              </div>
+              <div style={{height:3,background:T.border,borderRadius:2}}><div style={{height:"100%",background:T.green,borderRadius:2,width:`${items.length?cl/items.length*100:0}%`}}></div></div>
+            </div>;
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function MakerView({obligations,cycles,onCycleUpdate,currentUser}){
+  const [selected,setSelected]=useState(null);
+  const my=obligations.filter(o=>o.approval_status==="Approved"&&o.maker===currentUser&&o.req!=="Not Required");
+  const returned=my.filter(o=>cycles[o.id]?.status==="Returned");
+  return(
+    <div>
+      {selected&&<MakerModal obl={selected} cycle={cycles[selected.id]} onSave={(id,form)=>{onCycleUpdate(id,form);setSelected(null);}} onClose={()=>setSelected(null)}/>}
+      <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
+        <KPI label="My Obligations" value={my.length} color={T.teal} icon="📋"/>
+        <KPI label="Overdue" value={my.filter(o=>o.due_date&&daysDiff(o.due_date)<0&&!["Closed","Submitted"].includes(cycles[o.id]?.status)).length} color={T.red} icon="🔴"/>
+        <KPI label="Awaiting Checker" value={my.filter(o=>cycles[o.id]?.status==="Submitted").length} color={T.purple} icon="⏳"/>
+        {returned.length>0&&<KPI label="Returned" value={returned.length} color={T.orange} icon="↩"/>}
+      </div>
+      {returned.length>0&&<Card style={{marginBottom:16,border:"1px solid #7c2d12"}}>
+        <SLabel>↩ Returned by Checker</SLabel>
+        {returned.map(o=><div key={o.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:T.bg,borderRadius:7,padding:"10px 12px",border:`1px solid ${T.border}`,marginBottom:6}}>
+          <div><div style={{display:"flex",gap:6,marginBottom:3}}><ExChip ex={o.exchange}/></div><div style={{fontWeight:600,fontSize:13,color:T.text}}>{o.particulars}</div>{cycles[o.id]?.checker_comment&&<div style={{fontSize:12,color:T.orange,marginTop:2}}>"{cycles[o.id].checker_comment}"</div>}</div>
+          <Btn variant="warning" onClick={()=>setSelected(o)} sm>Resubmit →</Btn>
+        </div>)}
+      </Card>}
+      <Card>
+        <SLabel>My Obligations</SLabel>
+        {my.length===0&&<div style={{textAlign:"center",padding:30,color:T.textDim}}>No obligations assigned yet.</div>}
+        {my.map(o=>{const c=cycles[o.id];const diff=daysDiff(o.due_date);const urgent=diff!==null&&diff<=3&&!["Closed","Submitted"].includes(c?.status);return(
+          <div key={o.id} onClick={()=>setSelected(o)} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"11px 14px",borderRadius:8,border:`1px solid ${urgent?"#7f1d1d":T.border}`,background:urgent?T.redBg:T.bg,cursor:"pointer",marginBottom:6}}>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{display:"flex",gap:6,marginBottom:4,flexWrap:"wrap"}}><ExChip ex={o.exchange}/><CrChip cr={o.criticality}/><StChip st={c?.status||"Not Started"}/></div>
+              <div style={{fontWeight:600,fontSize:13,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.particulars}</div>
+              <div style={{fontSize:11,color:T.textDim,marginTop:2}}>{o.freq} · {o.portal}</div>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
+              {o.due_date&&<div style={{fontSize:12,color:diff<0?T.red:diff<=3?T.red:diff<=7?T.orange:T.textDim,fontWeight:diff<=7?700:400}}>{diff<0?`${Math.abs(diff)}d OD`:diff===0?"Today":`+${diff}d`}</div>}
+              <span style={{color:T.textDim}}>›</span>
+            </div>
+          </div>
+        );})}
+      </Card>
+    </div>
+  );
+}
+
+function CheckerView({obligations,cycles,onApprove,onReturn,currentUser}){
+  const [selected,setSelected]=useState(null);
+  const my=obligations.filter(o=>o.approval_status==="Approved"&&o.checker===currentUser);
+  const pending=my.filter(o=>cycles[o.id]?.status==="Submitted");
+  return(
+    <div>
+      {selected&&<CheckerModal obl={selected} cycle={cycles[selected.id]} onApprove={(id,c)=>{onApprove(id,c);setSelected(null);}} onReturn={(id,c)=>{onReturn(id,c);setSelected(null);}} onClose={()=>setSelected(null)}/>}
+      <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
+        <KPI label="Awaiting Review" value={pending.length} color={T.purple} icon="⏳"/>
+        <KPI label="Total Assigned" value={my.length} color={T.blue} icon="📋"/>
+        <KPI label="Closed" value={my.filter(o=>cycles[o.id]?.status==="Closed").length} color={T.green} icon="✅"/>
+      </div>
+      {pending.length>0&&<Card style={{marginBottom:16,border:"1px solid #4c1d95"}}>
+        <SLabel>⏳ Submitted — Awaiting Your Review</SLabel>
+        {pending.map(o=><div key={o.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:T.bg,borderRadius:7,padding:"12px 14px",border:`1px solid ${T.border}`,marginBottom:6}}>
+          <div><div style={{display:"flex",gap:6,marginBottom:4}}><ExChip ex={o.exchange}/><CrChip cr={o.criticality}/></div><div style={{fontWeight:600,fontSize:13,color:T.text}}>{o.particulars}</div><div style={{fontSize:11,color:T.textDim}}>Maker: {o.maker}</div></div>
+          <Btn variant="primary" onClick={()=>setSelected(o)} sm>Review →</Btn>
+        </div>)}
+      </Card>}
+      <Card>
+        <SLabel>All Obligations I Oversee</SLabel>
+        {my.length===0&&<div style={{textAlign:"center",padding:30,color:T.textDim}}>No obligations assigned yet.</div>}
+        {my.map(o=>{const c=cycles[o.id];return(
+          <div key={o.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 14px",borderRadius:8,border:`1px solid ${T.border}`,background:T.bg,marginBottom:6}}>
+            <div><div style={{display:"flex",gap:6,marginBottom:3}}><ExChip ex={o.exchange}/><StChip st={c?.status||"Not Started"}/></div><div style={{fontWeight:600,fontSize:13,color:T.text}}>{o.particulars}</div><div style={{fontSize:11,color:T.textDim}}>Maker: {o.maker}</div></div>
+            {c?.status==="Submitted"&&<Btn variant="primary" onClick={()=>setSelected(o)} sm>Review →</Btn>}
+          </div>
+        );})}
+      </Card>
+    </div>
+  );
+}
+
+const ROLES=[
+  {id:"super_admin",label:"Super Admin",color:"#a78bfa",initial:"SA",user:"Girish Sharma"},
+  {id:"compliance_mgr",label:"Compliance Manager",color:T.blue,initial:"CM",user:"Sreyansh Kapoor"},
+  {id:"maker",label:"Maker",color:T.teal,initial:"MK",user:"Aamir Khan"},
+  {id:"checker",label:"Checker",color:T.orange,initial:"CH",user:"Rakesh Nair"},
+];
+const NAV={
+  super_admin:[{id:"dashboard",label:"Dashboard",icon:"▦"},{id:"escalation",label:"Alert Matrix",icon:"🔔"},{id:"sheets",label:"Google Sheets",icon:"📊"},{id:"notifications",label:"Notifications",icon:"📨"}],
+  compliance_mgr:[{id:"dashboard",label:"Overview",icon:"▦"},{id:"escalation",label:"Alert Matrix",icon:"🔔"},{id:"notifications",label:"Notifications",icon:"📨"}],
+  maker:[{id:"dashboard",label:"My Obligations",icon:"▦"},{id:"notifications",label:"Notifications",icon:"📨"}],
+  checker:[{id:"dashboard",label:"Review Queue",icon:"▦"},{id:"notifications",label:"Notifications",icon:"📨"}],
+};
+
+function App(){
+  const [role,setRole]=useState("super_admin");
+  const [page,setPage]=useState("dashboard");
+  const [obligations,setObligations]=useState(()=>{try{const s=localStorage.getItem("cr-obs");return s?JSON.parse(s):OBLIGATIONS_BASE;}catch{return OBLIGATIONS_BASE;}});
+  const [cycles,setCycles]=useState(()=>{try{const s=localStorage.getItem("cr-cyc");return s?JSON.parse(s):{};}catch{return {};}});
+  const [toast,setToast]=useState(null);
+
+  const showToast=(msg,type="success")=>{setToast({msg,type});setTimeout(()=>setToast(null),4000);};
+  const saveObs=(v)=>{setObligations(v);try{localStorage.setItem("cr-obs",JSON.stringify(v));}catch{}};
+  const saveCyc=(v)=>{setCycles(v);try{localStorage.setItem("cr-cyc",JSON.stringify(v));}catch{}};
+
+  const handleApprove=(id,form)=>{saveObs(obligations.map(o=>o.id===id?{...o,...form,approval_status:"Approved",auto_filled:false}:o));showToast(`${id} approved — ${form.maker} & ${form.checker} notified`);};
+  const handleReject=(id)=>{saveObs(obligations.map(o=>o.id===id?{...o,approval_status:"Rejected"}:o));showToast(`${id} rejected`,"info");};
+  const handleCycleUpdate=(id,form)=>{saveCyc({...cycles,[id]:{...form,updated_at:new Date().toISOString()}});showToast(form.status==="Submitted"?"Submitted for checker review ✓":"Status saved ✓");};
+  const handleCheckerApprove=(id,comment)=>{saveCyc({...cycles,[id]:{...cycles[id],status:"Closed",checker_comment:comment}});showToast("Closed ✓");};
+  const handleCheckerReturn=(id,comment)=>{saveCyc({...cycles,[id]:{...cycles[id],status:"Returned",checker_comment:comment}});showToast("Returned to maker","info");};
+
+  const pendingCount=obligations.filter(o=>o.approval_status==="Pending Review").length;
+  const currentRole=ROLES.find(r=>r.id===role);
+  const nav=NAV[role]||[];
+  useEffect(()=>setPage("dashboard"),[role]);
+
+  return(
+    <div style={{fontFamily:"'Segoe UI',Arial,sans-serif",background:T.bg,minHeight:"100vh",display:"flex",flexDirection:"column",color:T.text}}>
+      <Toast toast={toast}/>
+      {/* Top bar */}
+      <div style={{background:T.surface,borderBottom:`1px solid ${T.border}`,padding:"0 20px",display:"flex",alignItems:"center",justifyContent:"space-between",height:54,flexShrink:0,flexWrap:"wrap",gap:8}}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <div style={{width:30,height:30,background:"linear-gradient(135deg,#1d4ed8,#7c3aed)",borderRadius:7,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:12,color:"#fff"}}>CR</div>
+          <div><div style={{fontWeight:800,fontSize:13,color:T.text}}>Compliance Radar</div><div style={{fontSize:9,color:T.textDim}}>NSE · BSE · NSDL</div></div>
+        </div>
+        <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>
+          <span style={{fontSize:10,color:T.textDim}}>View as:</span>
+          {ROLES.map(r=>(
+            <button key={r.id} onClick={()=>setRole(r.id)} style={{padding:"4px 12px",borderRadius:6,border:`1.5px solid ${role===r.id?r.color:T.border}`,background:role===r.id?r.color+"22":"transparent",color:role===r.id?r.color:T.textDim,fontWeight:role===r.id?700:400,cursor:"pointer",fontSize:11,position:"relative"}}>
+              {r.label}
+              {r.id==="super_admin"&&pendingCount>0&&<span style={{position:"absolute",top:-5,right:-5,background:T.red,color:"#fff",borderRadius:"50%",width:14,height:14,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,fontWeight:700}}>{pendingCount}</span>}
+            </button>
+          ))}
+          <div style={{marginLeft:8,display:"flex",alignItems:"center",gap:8,paddingLeft:8,borderLeft:`1px solid ${T.border}`}}>
+            <div style={{width:26,height:26,borderRadius:"50%",background:currentRole?.color+"22",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:10,color:currentRole?.color}}>{currentRole?.initial}</div>
+            <div><div style={{fontSize:11,fontWeight:600,color:T.text}}>{currentRole?.user}</div><div style={{fontSize:9,color:T.textDim}}>{currentRole?.label}</div></div>
+          </div>
+        </div>
+      </div>
+      <div style={{display:"flex",flex:1,overflow:"hidden"}}>
+        {/* Sidebar */}
+        <div style={{width:190,background:T.surface,borderRight:`1px solid ${T.border}`,padding:"14px 10px",flexShrink:0,display:"flex",flexDirection:"column",gap:3}}>
+          {nav.map(item=>{
+            const active=page===item.id;
+            const badge=item.id==="notifications"?2:item.id==="dashboard"&&role==="super_admin"?pendingCount:0;
+            return <button key={item.id} onClick={()=>setPage(item.id)} style={{padding:"8px 12px",borderRadius:7,background:active?T.blueDim:"transparent",color:active?"#fff":T.textDim,fontWeight:active?700:400,cursor:"pointer",fontSize:12,border:"none",textAlign:"left",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <span>{item.icon} {item.label}</span>
+              {badge>0&&<span style={{background:active?"#ffffff33":T.red,color:"#fff",borderRadius:"50%",width:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:700}}>{badge}</span>}
+            </button>;
+          })}
+          <div style={{marginTop:"auto",paddingTop:12,borderTop:`1px solid ${T.border}`}}>
+            <div style={{fontSize:10,color:T.textFaint||"#1e2d4a",lineHeight:2}}>📧 Email · 💬 Slack<br/>🔔 In-app · 📊 Sheets</div>
+          </div>
+        </div>
+        {/* Main */}
+        <div style={{flex:1,overflowY:"auto",padding:22}}>
+          <div style={{marginBottom:18}}>
+            <div style={{fontSize:17,fontWeight:800,color:T.text}}>
+              {page==="dashboard"&&role==="super_admin"&&"Admin Dashboard"}
+              {page==="dashboard"&&role==="compliance_mgr"&&"Compliance Manager Overview"}
+              {page==="dashboard"&&role==="maker"&&"My Obligations"}
+              {page==="dashboard"&&role==="checker"&&"Review Queue"}
+              {page==="escalation"&&"Escalation Alert Matrix"}
+              {page==="sheets"&&"Google Sheets Sync"}
+              {page==="notifications"&&"Notification Centre"}
+            </div>
+            <div style={{fontSize:11,color:T.textDim,marginTop:2}}>Wednesday, 11 March 2026</div>
+          </div>
+          {page==="dashboard"&&role==="super_admin"&&<SuperAdminView obligations={obligations} cycles={cycles} onApprove={handleApprove} onReject={handleReject}/>}
+          {page==="dashboard"&&role==="compliance_mgr"&&<CompMgrView obligations={obligations} cycles={cycles}/>}
+          {page==="dashboard"&&role==="maker"&&<MakerView obligations={obligations} cycles={cycles} onCycleUpdate={handleCycleUpdate} currentUser="Aamir"/>}
+          {page==="dashboard"&&role==="checker"&&<CheckerView obligations={obligations} cycles={cycles} onApprove={handleCheckerApprove} onReturn={handleCheckerReturn} currentUser="Rakesh"/>}
+          {page==="escalation"&&<EscalationView/>}
+          {page==="sheets"&&<SheetsView/>}
+          {page==="notifications"&&<NotifView/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
